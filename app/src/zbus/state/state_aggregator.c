@@ -26,6 +26,15 @@ static bool should_replace_field(bool incoming_has_header, uint64_t incoming_sta
 	return is_newer_stamp(incoming_stamp, current_stamp);
 }
 
+static void merge_distance(bool *present, StateScalar *current, const StateScalar *sample)
+{
+	if (should_replace_field(sample->has_header, sample->header.stamp, *present,
+				 current->has_header, current->header.stamp)) {
+		*present = true;
+		*current = *sample;
+	}
+}
+
 static void merge_state_if_newer(State *combined, const State *incoming)
 {
 	if (incoming->has_effort &&
@@ -64,12 +73,17 @@ static void merge_state_if_newer(State *combined, const State *incoming)
 		combined->magnetic_field = incoming->magnetic_field;
 	}
 
-	if (incoming->has_distance &&
-	    should_replace_field(incoming->distance.has_header, incoming->distance.header.stamp,
-				 combined->has_distance, combined->distance.has_header,
-				 combined->distance.header.stamp)) {
-		combined->has_distance = true;
-		combined->distance = incoming->distance;
+	if (incoming->has_distance_left) {
+		merge_distance(&combined->has_distance_left, &combined->distance_left,
+			       &incoming->distance_left);
+	}
+	if (incoming->has_distance_center) {
+		merge_distance(&combined->has_distance_center, &combined->distance_center,
+			       &incoming->distance_center);
+	}
+	if (incoming->has_distance_right) {
+		merge_distance(&combined->has_distance_right, &combined->distance_right,
+			       &incoming->distance_right);
 	}
 
 	if (incoming->has_light_left &&

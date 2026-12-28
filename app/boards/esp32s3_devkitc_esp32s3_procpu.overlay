@@ -17,7 +17,9 @@
 		led-strip = &led_strip;
 		kabot-imu = &icm42670;
 		kabot-mag = &mmc5603;
-		kabot-distance = &vl53l0x_center;
+				kabot-distance-left = &vl53l0x_left;
+				kabot-distance-center = &vl53l0x_center;
+				kabot-distance-right = &vl53l0x_right;
 		kabot-light-left = &ltr329_left;
 		kabot-light-right = &ltr329_right;
 		kabot-current-left = &ina219_left;

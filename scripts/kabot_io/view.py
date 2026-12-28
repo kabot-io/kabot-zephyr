@@ -55,7 +55,13 @@ PLOT_DEFINITIONS: tuple[
         (PLOT_COLOR_X, PLOT_COLOR_Y, PLOT_COLOR_Z),
         (-0.8, 0.8),
     ),
-    ("distance", "Distance (Scalar)", ("distance_value",), (PLOT_COLOR_Z,), (0.0, 0.6)),
+    (
+        "distance",
+        "Distance (left, center, right) [m]",
+        ("distance_left_value", "distance_center_value", "distance_right_value"),
+        (PLOT_COLOR_X, PLOT_COLOR_Y, PLOT_COLOR_Z),
+        (0.0, 2.0),
+    ),
     (
         "light",
         "Ambient Light (Left/Right)",
