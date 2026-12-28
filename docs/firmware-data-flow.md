@@ -78,10 +78,14 @@ Current implementation in this phase:
   when simulated magnetometer mode is enabled.
 - `magnetometer_publisher` runs periodically and publishes `magnetic_field`
   when the real MMC56X3 publisher is enabled.
-- `sim_distance_publisher` runs periodically and publishes `distance`
-  when simulated distance mode is enabled.
-- `distance_publisher` runs periodically and publishes `distance`
-  when the real VL53L0X publisher is enabled.
+- `sim_distance_publisher` publishes `distance_left`, `distance_center` and
+  `distance_right` together. On ESP32-S3 each VL53L0X has its own worker.
+  The first fetches run one at a time to assign addresses 0x30, 0x31 and 0x32.
+  An initialization failure disables that worker until reboot. If XSHUT cannot
+  isolate the failed sensor, no further address assignments are attempted.
+  Subsequent measurements overlap. Each valid sample is timestamped separately
+  and capped at 2.0 m. Failed reads and invalid range statuses leave the previous
+  value and timestamp unchanged.
 - `light_publisher` runs periodically and publishes valid
   `light_left` and/or `light_right` fields when the real dual LTR329 publisher is enabled.
   Invalid conversion samples are skipped (no fallback spike values are published).
@@ -97,7 +101,7 @@ Current implementation in this phase:
 
 Merge comparator details:
 
-- For each optional field (`effort`, `linear_acceleration`, `angular_velocity`, `magnetic_field`, `distance`, `light_left`, `light_right`, `current_left`, `bus_voltage_left`, `power_left`, `current_right`, `bus_voltage_right`, `power_right`, `current_supply`, `bus_voltage_supply`, `power_supply`),
+- For each optional field (`effort`, `linear_acceleration`, `angular_velocity`, `magnetic_field`, `distance_left`, `distance_center`, `distance_right`, `light_left`, `light_right`, `current_left`, `bus_voltage_left`, `power_left`, `current_right`, `bus_voltage_right`, `power_right`, `current_supply`, `bus_voltage_supply`, `power_supply`),
   replacement requires an incoming field header with a timestamp.
 - If the cached field is missing, incoming replaces it.
 - If cached and incoming fields are both stamped, incoming replaces cached when
@@ -113,7 +117,9 @@ Default frame IDs:
 - `State.linear_acceleration.header.frame_id`: `imu`
 - `State.angular_velocity.header.frame_id`: `imu`
 - `State.magnetic_field.header.frame_id`: `mag`
-- `State.distance.header.frame_id`: `tof`
+- `State.distance_left.header.frame_id`: `tof_left`
+- `State.distance_center.header.frame_id`: `tof_center`
+- `State.distance_right.header.frame_id`: `tof_right`
 - `State.light_left.header.frame_id`: `light_left`
 - `State.light_right.header.frame_id`: `light_right`
 - `State.current_left.header.frame_id`: `current_left`
@@ -130,7 +136,8 @@ Default publisher refresh rates (current config defaults):
 
 - IMU publisher (`linear_acceleration` + `angular_velocity`): 10 Hz (`100 ms`)
 - Magnetometer publisher (`magnetic_field`): 5 Hz (`200 ms`)
-- Distance publisher (`distance`): approximately 60 Hz (`17 ms`)
+- ESP32-S3 distance workers and aggregate UDP egress target 25 Hz (`40 ms`).
+  Count distinct sensor timestamps, not packets, to measure actual sampling rates.
 - Light publisher (`light_left` + `light_right`): 2 Hz (`500 ms`)
 - Current publisher (`current/bus_voltage/power` left/right/supply): 50 Hz (`20 ms`)
 

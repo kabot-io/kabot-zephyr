@@ -75,10 +75,18 @@ class StateSnapshot:
     magnetic_field_y: str = ""
     magnetic_field_z: str = ""
 
-    distance_header_stamp: str = ""
-    distance_header_frame_id: str = ""
-    distance_header_hz: str = ""
-    distance_value: str = ""
+    distance_left_header_stamp: str = ""
+    distance_left_header_frame_id: str = ""
+    distance_left_header_hz: str = ""
+    distance_left_value: str = ""
+    distance_center_header_stamp: str = ""
+    distance_center_header_frame_id: str = ""
+    distance_center_header_hz: str = ""
+    distance_center_value: str = ""
+    distance_right_header_stamp: str = ""
+    distance_right_header_frame_id: str = ""
+    distance_right_header_hz: str = ""
+    distance_right_value: str = ""
 
     light_left_header_stamp: str = ""
     light_left_header_frame_id: str = ""
@@ -542,9 +550,15 @@ class KabotIoModel:
             magnetic_field_x=f"{state.magnetic_field.state.x:.3f}",
             magnetic_field_y=f"{state.magnetic_field.state.y:.3f}",
             magnetic_field_z=f"{state.magnetic_field.state.z:.3f}",
-            distance_header_stamp=str(state.distance.header.stamp),
-            distance_header_frame_id=state.distance.header.frame_id,
-            distance_value=f"{state.distance.state:.3f}",
+            distance_left_header_stamp=str(state.distance_left.header.stamp),
+            distance_left_header_frame_id=state.distance_left.header.frame_id,
+            distance_left_value=f"{state.distance_left.state:.3f}",
+            distance_center_header_stamp=str(state.distance_center.header.stamp),
+            distance_center_header_frame_id=state.distance_center.header.frame_id,
+            distance_center_value=f"{state.distance_center.state:.3f}",
+            distance_right_header_stamp=str(state.distance_right.header.stamp),
+            distance_right_header_frame_id=state.distance_right.header.frame_id,
+            distance_right_value=f"{state.distance_right.state:.3f}",
             light_left_header_stamp=str(state.light_left.header.stamp),
             light_left_header_frame_id=state.light_left.header.frame_id,
             light_left_value=f"{state.light_left.state:.3f}",

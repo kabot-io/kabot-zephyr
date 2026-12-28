@@ -26,7 +26,7 @@ enum {
 	ZBUS_READ_TIMEOUT_MS = 20
 };
 
-static uint8_t state_encode_buf[512];
+static uint8_t state_encode_buf[768];
 
 #if defined(CONFIG_WIFI)
 static bool wifi_ready_for_state_egress(void)

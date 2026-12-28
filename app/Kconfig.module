@@ -143,11 +143,17 @@ config KABOT_STATE_MAG_FRAME_ID
     help
       Frame identifier for magnetic_field simulated updates.
 
-config KABOT_STATE_DISTANCE_FRAME_ID
-    string "Distance frame_id"
-    default "tof"
-    help
-      Frame identifier for distance updates.
+config KABOT_STATE_DISTANCE_LEFT_FRAME_ID
+  string "Left distance frame_id"
+  default "tof_left"
+
+config KABOT_STATE_DISTANCE_CENTER_FRAME_ID
+  string "Center distance frame_id"
+  default "tof_center"
+
+config KABOT_STATE_DISTANCE_RIGHT_FRAME_ID
+  string "Right distance frame_id"
+  default "tof_right"
 
 config KABOT_STATE_LIGHT_LEFT_FRAME_ID
     string "Left light frame_id"
@@ -198,7 +204,8 @@ config KABOT_STATE_DISTANCE_PERIOD_MS
     default 20
     range 10 60000
     help
-      Refresh period for distance state updates. 17 ms is approximately 60 Hz.
+      Target interval between measurement starts per sensor. Actual rate is
+      limited by ranging time and I2C traffic.
 
 config KABOT_STATE_LIGHT_PERIOD_MS
     int "Light publish period (ms)"
@@ -256,14 +263,14 @@ config KABOT_ENABLE_DISTANCE_PUBLISHER
     depends on DT_HAS_ST_VL53L0X_ENABLED
     default y
     help
-      Enable VL53L0X-backed distance publisher that emits State.distance.
+      Publish independent left, center and right VL53L0X readings.
 
 config KABOT_DISTANCE_PUBLISHER_STACK_SIZE
     int "Distance publisher stack size"
     default 2048
     range 1024 8192
     help
-      Stack size in bytes for the distance publisher thread.
+      Stack size in bytes for each distance publisher thread.
 
 config KABOT_ENABLE_MAGNETOMETER_PUBLISHER
     bool "Enable real magnetometer publisher"

@@ -135,7 +135,8 @@ message State {
   StateVector3 angular_velocity = 4;
   StateVector3 magnetic_field = 5;
 
-  StateScalar distance = 6;
+  reserved 6;
+  reserved "distance";
   StateScalar light_left = 7;
   StateScalar light_right = 8;
 
@@ -150,6 +151,9 @@ message State {
   StateScalar current_supply = 15;
   StateScalar bus_voltage_supply = 16;
   StateScalar power_supply = 17;
+  StateScalar distance_left = 18;
+  StateScalar distance_center = 19;
+  StateScalar distance_right = 20;
 }
 ```
 
@@ -158,14 +162,9 @@ Aggregation snippet (field-wise newer-or-equal replace):
 Source: [app/src/zbus/state/state_aggregator.c](../app/src/zbus/state/state_aggregator.c)
 
 ```c
-if (incoming->has_distance
-  && should_replace_field(incoming->distance.has_header,
-              incoming->distance.header.stamp,
-              combined->has_distance,
-              combined->distance.has_header,
-              combined->distance.header.stamp)) {
-  combined->has_distance = true;
-  combined->distance = incoming->distance;
+if (incoming->has_distance_center) {
+  merge_distance(&combined->has_distance_center, &combined->distance_center,
+                 &incoming->distance_center);
 }
 ```
 
@@ -187,29 +186,29 @@ Dual light is a good scalar-pair example:
 
 - Real scalar-pair: [app/src/zbus/state/light_publisher.c](../app/src/zbus/state/light_publisher.c)
 
-Simulation snippet (`sim_distance_publisher`):
+Simulation snippet (center only; the simulator also sets the left and right fields):
 
 Source: [app/src/zbus/state/sim_distance_publisher.c](../app/src/zbus/state/sim_distance_publisher.c)
 
 ```c
 State state = State_init_zero;
-state.has_distance = true;
-state.distance.has_header = true;
-state.distance.header.stamp = stamp;
-set_header_frame_id(&state.distance.header, CONFIG_KABOT_STATE_DISTANCE_FRAME_ID);
-state.distance.state = random_rangef(0.05f, 4.0f);
+state.has_distance_center = true;
+state.distance_center.has_header = true;
+state.distance_center.header.stamp = stamp;
+set_header_frame_id(&state.distance_center.header, CONFIG_KABOT_STATE_DISTANCE_CENTER_FRAME_ID);
+state.distance_center.state = random_rangef(0.05f, 2.0f);
 
 int rc = publish_state_msg(&state, K_MSEC(publish_timeout_ms));
 ```
 
 Real distance publisher pattern:
 
-1. Resolve and verify sensor device from devicetree.
-2. Loop at configured cadence.
-3. Read sensor (sensor_sample_fetch + sensor_channel_get).
-4. Build partial State with has_distance plus header stamp/frame_id.
-5. Publish to state_channel.
-6. Sleep and continue.
+1. Resolve each sensor and its XSHUT pin from devicetree.
+2. Serialize first fetches so only one device uses the default address at a time.
+3. Run subsequent fetches independently, one worker per position.
+4. Check range status and distance conversion before stamping the partial state.
+5. Publish only that worker's field to `state_channel`.
+6. Sleep until the next measurement start, accounting for elapsed ranging time.
 
 Invalid-sample policy for real publishers:
 
@@ -222,26 +221,11 @@ Real snippet (`distance_publisher`):
 Source: [app/src/zbus/state/distance_publisher.c](../app/src/zbus/state/distance_publisher.c)
 
 ```c
-rc = sensor_channel_get(tof, SENSOR_CHAN_DISTANCE, &distance_value);
-if (should_skip_invalid_sensor_sample(rc)) {
-  k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-  continue;
-}
-
-if (rc != 0) {
-  LOG_WRN("sensor_channel_get(SENSOR_CHAN_DISTANCE) failed: %d", rc);
-  k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-  continue;
-}
-
 State state = State_init_zero;
-state.has_distance = true;
-state.distance.has_header = true;
-state.distance.header.stamp = state_now_stamp_ms();
-set_header_frame_id(&state.distance.header, CONFIG_KABOT_STATE_DISTANCE_FRAME_ID);
-state.distance.state = sensor_value_to_float_meters(&distance_value);
-
-rc = publish_state_msg(&state, K_MSEC(publish_timeout_ms));
+state.has_distance_center = true;
+if (read_distance(tof, CONFIG_KABOT_STATE_DISTANCE_CENTER_FRAME_ID, &state.distance_center)) {
+  rc = publish_state_msg(&state, K_MSEC(publish_timeout_ms));
+}
 ```
 
 ## 5. Standardized Kconfig Settings for Publishers
@@ -312,11 +296,11 @@ config KABOT_ENABLE_DISTANCE_PUBLISHER
 
 config KABOT_STATE_DISTANCE_PERIOD_MS
   int "Distance publish period (ms)"
-  default 17
+  default 20
 
-config KABOT_STATE_DISTANCE_FRAME_ID
-  string "Distance frame_id"
-  default "tof"
+config KABOT_STATE_DISTANCE_CENTER_FRAME_ID
+  string "Center distance frame_id"
+  default "tof_center"
 ```
 
 ## Manual: Implement Another Real-Life Sensor Publisher
@@ -409,9 +393,9 @@ Source: [scripts/kabot_io/state_fields.py](../scripts/kabot_io/state_fields.py)
 ```python
 STATE_FIELDS = [
   # ...
-  ("distance.header.stamp", "distance_header_stamp", "distance_header_hz"),
-  ("distance.header.frame_id", "distance_header_frame_id", ""),
-  ("distance.state", "distance_value", ""),
+  ("distance_center.header.stamp", "distance_center_header_stamp", "distance_center_header_hz"),
+  ("distance_center.header.frame_id", "distance_center_header_frame_id", ""),
+  ("distance_center.state", "distance_center_value", ""),
 ]
 ```
 
@@ -420,9 +404,9 @@ Model mapping snippet ([scripts/kabot_io/model.py](../scripts/kabot_io/model.py)
 ```python
 return StateSnapshot(
   # ...
-  distance_header_stamp=str(state.distance.header.stamp),
-  distance_header_frame_id=state.distance.header.frame_id,
-  distance_value=f"{state.distance.state:.3f}",
+  distance_center_header_stamp=str(state.distance_center.header.stamp),
+  distance_center_header_frame_id=state.distance_center.header.frame_id,
+  distance_center_value=f"{state.distance_center.state:.3f}",
 )
 ```
 

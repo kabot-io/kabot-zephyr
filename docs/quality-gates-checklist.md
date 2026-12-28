@@ -36,6 +36,18 @@ Evidence command:
 
 ## 6. Runtime Hardware Gate (Required Before Final Release)
 
+### VL53L0X distance
+
+- [ ] Cold boot and verify left/center/right at 0x30/0x31/0x32 after initialization.
+- [ ] Move a target in front of each sensor separately. Check position mapping,
+  metre units, the 2.0 m cap and interference compared with one sensor at a time.
+- [ ] Measure distinct timestamps per sensor over at least 10 seconds against the
+  25 Hz target; inspect CPU load, bus contention and worker stack headroom.
+- [ ] Boot with one sensor unavailable. Verify the others update if it can be
+  isolated. Invalid samples must not advance timestamps or inject zero readings.
+
+### Light
+
 - [ ] Verify both devices initialize on real hardware.
 - [ ] Verify left/right lux values diverge under asymmetric lighting.
 - [ ] Verify both light fields appear in live state stream over time at expected cadence.

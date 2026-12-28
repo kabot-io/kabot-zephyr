@@ -1,71 +1,84 @@
 #include "zbus/channels/state_channel.h"
-#include "zbus/state_publish_utils.h"
+#include "distance_sample.h"
 
 #include <zephyr/device.h>
-#include <zephyr/drivers/sensor.h>
+#include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
 LOG_MODULE_REGISTER(distance_publisher, LOG_LEVEL_DBG);
 
-BUILD_ASSERT(DT_HAS_ALIAS(kabot_distance),
-	     "No devicetree alias 'kabot-distance' found for distance publisher");
-BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(kabot_distance)),
-	     "Distance devicetree node is not enabled");
+BUILD_ASSERT(IS_ENABLED(CONFIG_VL53L0X_RECONFIGURE_ADDRESS));
 
-void distance_publisher_task(void)
+struct distance_sensor {
+	const struct device *dev;
+	struct gpio_dt_spec xshut;
+	const char *frame;
+};
+
+static K_MUTEX_DEFINE(address_lock);
+static bool address_blocked;
+
+static bool start_sensor(const struct distance_sensor *sensor)
 {
-	const struct device *tof = DEVICE_DT_GET(DT_ALIAS(kabot_distance));
+	k_mutex_lock(&address_lock, K_FOREVER);
+	bool started = false;
 
-	while (!device_is_ready(tof)) {
-		LOG_ERR("VL53L0X device not ready: %s. Retrying...", tof->name);
-		k_sleep(K_MSEC(CONFIG_KABOT_SENSOR_RETRY_PERIOD_MS));
+	if (!address_blocked) {
+		started = device_is_ready(sensor->dev) && sensor_sample_fetch(sensor->dev) == 0;
+		if (!started) {
+			LOG_ERR("Failed to start %s", sensor->frame);
+			if (!gpio_is_ready_dt(&sensor->xshut) ||
+			    gpio_pin_configure_dt(&sensor->xshut, GPIO_OUTPUT_ACTIVE) < 0) {
+				address_blocked = true;
+				LOG_ERR("Cannot isolate %s; stopping address assignment", sensor->frame);
+			}
+		}
+	}
+	k_mutex_unlock(&address_lock);
+	return started;
+}
+
+static void distance_worker(void *context, void *unused1, void *unused2)
+{
+	const struct distance_sensor *sensor = context;
+	State state = State_init_zero;
+	StateScalar *sample;
+
+	if (!start_sensor(sensor)) {
+		return;
+	}
+	if (sensor->dev == DEVICE_DT_GET(DT_ALIAS(kabot_distance_left))) {
+		state.has_distance_left = true;
+		sample = &state.distance_left;
+	} else if (sensor->dev == DEVICE_DT_GET(DT_ALIAS(kabot_distance_center))) {
+		state.has_distance_center = true;
+		sample = &state.distance_center;
+	} else {
+		state.has_distance_right = true;
+		sample = &state.distance_right;
 	}
 
-	LOG_INF("Distance publisher active: %d ms (%s)", CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS,
-		tof->name);
-
 	while (true) {
-		struct sensor_value distance = {0};
-		int rc = sensor_sample_fetch(tof);
+		int64_t deadline = k_uptime_get() + CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS;
 
-		if (rc != 0) {
-			LOG_WRN("sensor_sample_fetch failed: %d", rc);
-			k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-			continue;
+		if (read_distance(sensor->dev, sensor->frame, sample) &&
+		    publish_state_msg(&state, K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS)) != 0) {
+			LOG_WRN_RATELIMIT("Failed to publish %s", sensor->frame);
 		}
-
-		rc = sensor_channel_get(tof, SENSOR_CHAN_DISTANCE, &distance);
-		if (should_skip_invalid_sensor_sample(rc)) {
-			LOG_DBG("Skipping invalid distance sample");
-			k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-			continue;
-		}
-
-		if (rc != 0) {
-			LOG_WRN("sensor_channel_get(SENSOR_CHAN_DISTANCE) failed: %d", rc);
-			k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-			continue;
-		}
-
-		State state = State_init_zero;
-		state.has_distance = true;
-		state.distance.has_header = true;
-		state.distance.header.stamp = state_now_stamp_ms();
-		set_header_frame_id(&state.distance.header, CONFIG_KABOT_STATE_DISTANCE_FRAME_ID);
-		state.distance.state = sensor_value_to_float(&distance);
-		if (state.distance.state > 1.0f) {
-			state.distance.state = 1.0f;
-		}
-
-		rc = publish_state_msg(&state, K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
-		if (rc != 0) {
-			LOG_WRN("Failed to publish distance state: %d", rc);
-		}
-
-		k_sleep(K_MSEC(CONFIG_KABOT_STATE_DISTANCE_PERIOD_MS));
+		k_sleep(K_TIMEOUT_ABS_MS(deadline));
 	}
 }
 
-K_THREAD_DEFINE(distance_publisher_task_id, CONFIG_KABOT_DISTANCE_PUBLISHER_STACK_SIZE,
-		distance_publisher_task, NULL, NULL, NULL, 4, 0, 0);
+#define DISTANCE_WORKER(side, frame_id)                                                        \
+	static struct distance_sensor side = {                                                 \
+		.dev = DEVICE_DT_GET(DT_ALIAS(kabot_distance_##side)),                         \
+		.xshut = GPIO_DT_SPEC_GET(DT_ALIAS(kabot_distance_##side), xshut_gpios),       \
+		.frame = frame_id,                                                             \
+	};                                                                                     \
+	K_THREAD_DEFINE(distance_##side##_id, CONFIG_KABOT_DISTANCE_PUBLISHER_STACK_SIZE,       \
+			distance_worker, &side, NULL, NULL, 4, 0, 0)
+
+DISTANCE_WORKER(left, CONFIG_KABOT_STATE_DISTANCE_LEFT_FRAME_ID);
+DISTANCE_WORKER(center, CONFIG_KABOT_STATE_DISTANCE_CENTER_FRAME_ID);
+DISTANCE_WORKER(right, CONFIG_KABOT_STATE_DISTANCE_RIGHT_FRAME_ID);

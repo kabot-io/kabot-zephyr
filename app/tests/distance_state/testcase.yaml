@@ -1,0 +1,4 @@
+tests:
+  kabot.distance_state:
+    platform_allow: native_sim
+    tags: sensor
