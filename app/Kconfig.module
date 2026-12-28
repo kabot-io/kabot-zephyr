@@ -10,6 +10,17 @@ config KABOT_LOG_LEVEL_DEFAULT
       3: INFO
       4: DEBUG
 
+config KABOT_TELEMETRY_STACKS_PSRAM
+    bool "Place telemetry thread stacks in PSRAM"
+    depends on SOC_SERIES_ESP32S3 && SOC_FAMILY_ESPRESSIF_SPIRAM && !USERSPACE
+    default n
+    help
+      Place the state UDP sender, periodic state publisher, effort state
+      publisher and sensor subscriber stacks in external RAM. Keep motor
+      control and sensor acquisition stacks internal. Stack sizes and
+      scheduling are unchanged. Validate concurrent flash operations before
+      using this configuration in production.
+
 config KABOT_MOTOR_SHELL
     bool "Enable motor shell commands"
     default y

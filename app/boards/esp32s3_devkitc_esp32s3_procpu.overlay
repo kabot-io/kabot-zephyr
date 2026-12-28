@@ -3,9 +3,11 @@
 
 / {
 	chosen {
-		zephyr,console = &usb_serial;
-		zephyr,shell-uart = &usb_serial;
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
 		zephyr,led-strip = &led_strip;
+		zephyr,settings-partition = &storage_partition;
+		zephyr,display = &oled;
 	};
 
 	aliases {
@@ -15,7 +17,7 @@
 		led-strip = &led_strip;
 		kabot-imu = &icm42670;
 		kabot-mag = &mmc5603;
-		kabot-distance = &vl53l0x;
+		kabot-distance = &vl53l0x_center;
 		kabot-light-left = &ltr329_left;
 		kabot-light-right = &ltr329_right;
 		kabot-current-left = &ina219_left;
@@ -24,13 +26,13 @@
 		kabot-temp = &coretemp;
 	};
 
-	hbridge_left: hbridge_left {
+	hbridge_right: hbridge_right {
 		compatible = "kabot,h-bridge";
-		pwms = <&ledc0 0 50000 PWM_POLARITY_NORMAL>,
-		       <&ledc0 1 50000 PWM_POLARITY_NORMAL>;
+		pwms = <&ledc0 1 50000 PWM_POLARITY_NORMAL>,
+		       <&ledc0 0 50000 PWM_POLARITY_NORMAL>;
 	};
 
-	hbridge_right: hbridge_right {
+	hbridge_left: hbridge_left {
 		compatible = "kabot,h-bridge";
 		pwms = <&ledc0 3 50000 PWM_POLARITY_NORMAL>,
 		       <&ledc0 2 50000 PWM_POLARITY_NORMAL>;
@@ -44,7 +46,7 @@
 };
 
 &i2c0 {
-	pinctrl-0 = <&i2c0_mag_default>;
+	pinctrl-0 = <&i2c0_default>;
 	pinctrl-names = "default";
 	status = "okay";
 	clock-frequency = <I2C_BITRATE_STANDARD>;
@@ -89,6 +91,26 @@
 		status = "okay";
 	};
 
+	lp5012: lp5012@15 {
+		compatible = "ti,lp5012";
+		reg = <0x15>;
+		enable-gpios = <&gpio0 9 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+
+	oled: ssd1306@3c {
+		compatible = "solomon,ssd1306";
+		reg = <0x3c>;
+		width = <128>;
+		height = <32>;
+		segment-offset = <0>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <31>;
+		com-sequential;
+		prechargep = <0x22>;
+	};
+
 	mux: tca9546a@70 {
 		compatible = "ti,tca9546a";
 		reg = <0x70>;
@@ -105,6 +127,8 @@
 			ltr329_left: ltr329@29 {
 				compatible = "liteon,ltr329";
 				reg = <0x29>;
+				als-integration-time = <50>;
+				als-measurement-rate = <100>;
 				status = "okay";
 			};
 		};
@@ -118,6 +142,8 @@
 			ltr329_right: ltr329@29 {
 				compatible = "liteon,ltr329";
 				reg = <0x29>;
+				als-integration-time = <50>;
+				als-measurement-rate = <100>;
 				status = "okay";
 			};
 		};
@@ -125,14 +151,27 @@
 };
 
 &i2c1 {
-	pinctrl-0 = <&i2c1_tof_default>;
+	pinctrl-0 = <&i2c1_default>;
 	pinctrl-names = "default";
 	status = "okay";
 	clock-frequency = <I2C_BITRATE_FAST>;
 
-	vl53l0x: vl53l0x@29 {
-		compatible = "st,vl53l0x";
-		reg = <0x29>;
+	vl53l0x_left: vl53l0x@30 {
+	compatible = "st,vl53l0x";
+	reg = <0x30>;
+	xshut-gpios = <&gpio1 6 GPIO_ACTIVE_LOW>; /* GPIO38 */
+	};
+
+	vl53l0x_center: vl53l0x@31 {
+	compatible = "st,vl53l0x";
+	reg = <0x31>;
+	xshut-gpios = <&gpio1 9 GPIO_ACTIVE_LOW>; /* GPIO41 */
+	};
+
+	vl53l0x_right: vl53l0x@32 {
+	compatible = "st,vl53l0x";
+	reg = <0x32>;
+	xshut-gpios = <&gpio1 10 GPIO_ACTIVE_LOW>; /* GPIO42 */
 	};
 };
 
@@ -159,20 +198,21 @@ i2s_led: &i2s0 {
 };
 
 &pinctrl {
-	i2c0_mag_default: i2c0_mag_default {
+	i2c1_default: i2c1_default {
 		group1 {
-			pinmux = <I2C0_SDA_GPIO2>,
-				 <I2C0_SCL_GPIO1>;
+
+			pinmux = <I2C1_SDA_GPIO2>,
+				 <I2C1_SCL_GPIO1>;
 			bias-pull-up;
 			drive-open-drain;
 			output-high;
 		};
 	};
 
-	i2c1_tof_default: i2c1_tof_default {
+	i2c0_default: i2c0_default {
 		group1 {
-			pinmux = <I2C1_SDA_GPIO40>,
-				 <I2C1_SCL_GPIO39>;
+			pinmux = <I2C0_SDA_GPIO40>,
+				 <I2C0_SCL_GPIO39>;
 			bias-pull-up;
 			drive-open-drain;
 			output-high;
@@ -181,10 +221,10 @@ i2s_led: &i2s0 {
 
 	ledc0_default: ledc0_default {
 		group1 {
-			pinmux = <LEDC_CH0_GPIO41>,
-				 <LEDC_CH1_GPIO42>,
-				 <LEDC_CH2_GPIO47>,
-				 <LEDC_CH3_GPIO48>;
+			pinmux = <LEDC_CH0_GPIO14>,
+				 <LEDC_CH1_GPIO10>,
+				 <LEDC_CH2_GPIO8>,
+				 <LEDC_CH3_GPIO18>;
 			output-enable;
 		};
 	};
@@ -193,9 +233,21 @@ i2s_led: &i2s0 {
 		group1 {
 			pinmux = <PCNT0_CH0SIG_GPIO5>,
 				 <PCNT0_CH0CTRL_GPIO4>,
-				 <PCNT1_CH0SIG_GPIO8>,
-				 <PCNT1_CH0CTRL_GPIO11>;
+				 <PCNT1_CH0SIG_GPIO7>,
+				 <PCNT1_CH0CTRL_GPIO6>;
 			bias-pull-up;
+		};
+	};
+
+	storage_spi_default: storage_spi_default {
+		group1 {
+			pinmux = <SPIM2_MISO_GPIO13>,
+				 <SPIM2_SCLK_GPIO12>;
+		};
+
+		group2 {
+			pinmux = <SPIM2_MOSI_GPIO11>;
+			output-low;
 		};
 	};
 };
@@ -268,6 +320,50 @@ i2s_led: &i2s0 {
 	};
 };
 
+&spi2 {
+	status = "okay";
+	pinctrl-0 = <&storage_spi_default>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpio1 16 GPIO_ACTIVE_LOW>, /* GPIO48: flash */
+		   <&gpio0 21 GPIO_ACTIVE_LOW>; /* GPIO21: SD */
+
+	external_flash: flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		jedec-id = [85 60 13];
+		size = <DT_SIZE_M(4)>; /* bits: 512 KiB */
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			storage_partition: partition@0 {
+				label = "storage";
+				reg = <0x0 DT_SIZE_K(192)>;
+			};
+		};
+	};
+
+	sdcard: sdcard@1 {
+		compatible = "zephyr,sdhc-spi-slot";
+		reg = <1>;
+		spi-max-frequency = <8000000>;
+		cd-gpios = <&gpio1 15 GPIO_ACTIVE_LOW>; /* GPIO47 */
+
+		mmc {
+			compatible = "zephyr,sdmmc-disk";
+			disk-name = "SD";
+		};
+	};
+};
+
+/* The board default uses GPIO39, which this project uses for I2C. */
+&spi3 {
+	status = "disabled";
+};
+
 &coretemp {
 	status = "okay";
 };
@@ -280,12 +376,17 @@ i2s_led: &i2s0 {
 	reg = <0x0 DT_SIZE_M(16)>;
 };
 
-#include <espressif/partitions_0x0_amp_16M.dtsi>
+#include "../dts/partitions_0x0_kabot_amp_16M.dtsi"
 
 &psram0 {
+	status = "okay";
 	size = <DT_SIZE_M(8)>;
 };
 
-&usb_serial {
-	status = "okay";
+
+&zephyr_udc0 {
+	cdc_ecm_eth0: cdc_ecm_eth0 {
+		compatible = "zephyr,cdc-ecm-ethernet";
+		remote-mac-address = "00005E005301";
+	};
 };

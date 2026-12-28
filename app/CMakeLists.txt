@@ -82,6 +82,10 @@ if(CONFIG_LED_STRIP)
     target_sources(app PRIVATE src/system/led_status_service.c)
 endif()
 
+if(CONFIG_USBD_CDC_ECM_CLASS)
+    target_sources(app PRIVATE src/system/usb_ecm_service.c)
+endif()
+
 if(NOT BOARD MATCHES "^native_sim(/.*)?$")
     target_sources(
         app

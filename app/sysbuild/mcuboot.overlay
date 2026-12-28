@@ -6,4 +6,4 @@
 	reg = <0x0 DT_SIZE_M(16)>;
 };
 
-#include <espressif/partitions_0x0_amp_16M.dtsi>
+#include "../dts/partitions_0x0_kabot_amp_16M.dtsi"

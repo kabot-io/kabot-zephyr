@@ -1,5 +1,6 @@
 #include "zbus/channels/state_egress_channel.h"
 #include "system/robot_settings.h"
+#include "system/telemetry_thread.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -186,5 +187,5 @@ void state_udp_sender_task(void)
 	close(sock);
 }
 
-K_THREAD_DEFINE(state_udp_sender_task_id, CONFIG_MAIN_STACK_SIZE, state_udp_sender_task, NULL, NULL,
-		NULL, 4, 0, 0);
+KABOT_TELEMETRY_THREAD_DEFINE(state_udp_sender_task_id, CONFIG_MAIN_STACK_SIZE,
+			     state_udp_sender_task, NULL, NULL, NULL, 4, 0, 0);

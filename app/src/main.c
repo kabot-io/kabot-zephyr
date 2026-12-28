@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright The Kabot Project Contributors */
 
-#include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/zbus/zbus.h>
 
@@ -10,6 +9,9 @@
 #include "system/robot_settings.h"
 #if defined(CONFIG_LED_STRIP)
 #include "system/led_status_service.h"
+#endif
+#if defined(CONFIG_USBD_CDC_ECM_CLASS)
+#include "system/usb_ecm_service.h"
 #endif
 #include "zbus/control/effort_subscriber.h"
 #include "zbus/channels/control_channel.h"
@@ -88,7 +90,6 @@ static void autoconnect_wifi(void)
 	if (rc < 0) {
 		LOG_ERR("Failed to connect to Wi-Fi: %d", rc);
 	}
-	// Implement Wi-Fi connection logic here
 }
 #else
 static void autoconnect_wifi(void)
@@ -97,7 +98,6 @@ static void autoconnect_wifi(void)
 }
 #endif
 
-// Automatic startup using Zephyr's init system
 static int kabot_init(void)
 {
 
@@ -109,14 +109,22 @@ static int kabot_init(void)
 		}
 	}
 
+#if defined(CONFIG_USBD_CDC_ECM_CLASS)
+	int usb_rc = usb_ecm_service_init();
+	if (usb_rc < 0) {
+		LOG_ERR("USB ECM initialization failed: %d", usb_rc);
+	}
+#endif
+
 	init_led_status();
-	autoconnect_wifi();
 
 	int rc = robot_settings_init();
 	if (rc < 0) {
 		LOG_ERR("Failed to initialize robot settings: %d", rc);
 		return rc;
 	}
+
+	autoconnect_wifi();
 
 	rc = start_sensor_subscriber();
 	if (rc < 0) {
@@ -142,11 +150,15 @@ static int kabot_init(void)
 	return 0;
 }
 
-SYS_INIT(kabot_init, APPLICATION, 99);
-
 int main(void)
 {
-	// High-level application logic goes here
+	/* Wi-Fi connect waits for events handled by threads started after SYS_INIT. */
+	int rc = kabot_init();
+	if (rc < 0) {
+		LOG_ERR("Robot initialization failed: %d", rc);
+		return rc;
+	}
+
 	LOG_INF("Main loop running");
 
 	while (1) {

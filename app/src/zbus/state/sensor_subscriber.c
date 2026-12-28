@@ -1,5 +1,6 @@
 #include "zbus/state/sensor_subscriber.h"
 #include "zbus/channels/sensor_channel.h"
+#include "system/telemetry_thread.h"
 
 #include <errno.h>
 #include <math.h>
@@ -9,7 +10,7 @@ LOG_MODULE_REGISTER(sensor_subscriber, LOG_LEVEL_DBG);
 
 ZBUS_SUBSCRIBER_DEFINE(sensor_subscriber, 1);
 
-K_THREAD_STACK_DEFINE(sensor_subscriber_stack, CONFIG_MAIN_STACK_SIZE);
+KABOT_TELEMETRY_STACK_DEFINE(sensor_subscriber_stack, CONFIG_MAIN_STACK_SIZE);
 static struct k_thread sensor_subscriber_thread;
 static k_tid_t sensor_subscriber_tid;
 
