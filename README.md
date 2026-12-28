@@ -29,6 +29,22 @@ To be fair, a lot of the code is developed using AI, however the architecture is
 
 This repository is configured to use a `.devcontainer` for development - to spin up the environment, just open this repository using Visual Studio Code with the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers).
 
+For a fresh clone outside the development container, initialize the workspace
+(requires Python 3 with `venv` and pip):
+
+```zsh
+./scripts/build.zsh --init
+```
+
+This creates or reuses `.venv`, installs West, runs `west update`, installs
+the Python requirements for Zephyr and its modules, and fetches the Espressif
+HAL blobs. `west update` checks out manifest revisions in project repositories,
+so review local project changes before rerunning initialization. System build
+tools and the Zephyr SDK must still be installed separately.
+
+Python virtual environments are not portable: if an existing `.venv` was
+created at a different path, move it aside or remove it before running
+`--init` again.
 
 Once the development container is ready, use the project build script:
 

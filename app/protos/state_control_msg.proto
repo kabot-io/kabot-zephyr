@@ -65,6 +65,9 @@ message State {
     StateScalar distance_left = 18;
     StateScalar distance_center = 19;
     StateScalar distance_right = 20;
+
+    StateVector2 motor_position = 21;
+    StateVector2 motor_velocity = 22;
 }
 
 message Control {

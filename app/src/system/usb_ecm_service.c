@@ -13,7 +13,7 @@
 
 LOG_MODULE_REGISTER(usb_ecm_service, LOG_LEVEL_DBG);
 
-USBD_DEVICE_DEFINE(kabot_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)), 0x303a, 0x8472);
+USBD_DEVICE_DEFINE(kabot_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)), 0x303a, 0x8473);
 USBD_DESC_LANG_DEFINE(kabot_usb_lang);
 USBD_DESC_MANUFACTURER_DEFINE(kabot_usb_mfr, "kabot.io");
 USBD_DESC_PRODUCT_DEFINE(kabot_usb_product, "Robot Ethernet Interface");

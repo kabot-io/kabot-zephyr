@@ -1,6 +1,8 @@
 #include "zbus/state/encoder_publisher.h"
+#include "motor_sample.h"
 
 #include "zbus/channels/sensor_channel.h"
+#include "zbus/channels/state_channel.h"
 #include "zbus/sensor_msg.h"
 
 #include <zephyr/device.h>
@@ -20,10 +22,11 @@ BUILD_ASSERT(DT_NODE_EXISTS(QDEC_NODE),
 SENSOR_DT_READ_IODEV(qdec_iodev, QDEC_NODE, DT_FOREACH_CHILD(QDEC_NODE, QDEC_UNIT_CHAN));
 RTIO_DEFINE_WITH_MEMPOOL(qdec_rtio, 4, 4, 4, 256, sizeof(void *));
 
-/* Unit order follows DT child reg values, e.g. unit0@0, unit1@1. */
-static const uint8_t unit_indices[] = {DT_FOREACH_CHILD_SEP(QDEC_NODE, DT_REG_ADDR, (, ))};
-
-BUILD_ASSERT(ARRAY_SIZE(unit_indices) == 2, "Encoder publisher requires exactly two qdec units.");
+BUILD_ASSERT(DT_CHILD_NUM(QDEC_NODE) == 2, "Encoder publisher requires exactly two qdec units.");
+#define UNIT_SCALE(node) [DT_REG_ADDR(node)] = 6.283185307f / DT_PROP(node, counts_per_revolution),
+#define CHECK_UNIT(node) BUILD_ASSERT(DT_REG_ADDR(node) < 2 && DT_PROP(node, counts_per_revolution) > 0);
+DT_FOREACH_CHILD(QDEC_NODE, CHECK_UNIT)
+static const float rad_per_count[2] = {DT_FOREACH_CHILD(QDEC_NODE, UNIT_SCALE)};
 
 LOG_MODULE_REGISTER(encoder_publisher, LOG_LEVEL_DBG);
 
@@ -31,6 +34,8 @@ void encoder_publisher_task(void)
 {
 	const struct device *dev = DEVICE_DT_GET(QDEC_NODE);
 	const struct sensor_decoder_api *decoder;
+	static struct motor_tracker tracker;
+	const int period_ms = CONFIG_KABOT_STATE_MOTOR_PERIOD_MS;
 	uint8_t buf[256];
 
 	if (!device_is_ready(dev)) {
@@ -42,43 +47,52 @@ void encoder_publisher_task(void)
 		return;
 	}
 
-	LOG_INF("Encoder publisher started with %u unit(s)",
-		(unsigned int)ARRAY_SIZE(unit_indices));
+	LOG_INF("Paired encoder period: %d ms, velocity window: %d ms", period_ms,
+		CONFIG_KABOT_MOTOR_VELOCITY_WINDOW_MS);
 
 	while (1) {
-		bool decoded_ok[2] = {false, false};
+		int64_t deadline = k_uptime_get() + period_ms;
+		bool complete = true;
+		int32_t counts[2];
 		struct sensor_q31_data decoded[2] = {0};
 		int rc = sensor_read(&qdec_iodev, &qdec_rtio, buf, sizeof(buf));
 
 		if (rc != 0) {
-			LOG_WRN("sensor_read failed: %d", rc);
-			k_sleep(K_SECONDS(1));
+			LOG_WRN_RATELIMIT("sensor_read failed: %d", rc);
+			k_sleep(K_TIMEOUT_ABS_MS(deadline));
 			continue;
 		}
 
-		for (size_t i = 0; i < ARRAY_SIZE(unit_indices); i++) {
+		for (size_t axis = 0; axis < ARRAY_SIZE(decoded); axis++) {
 			struct sensor_chan_spec spec = {
 				.chan_type = SENSOR_CHAN_ROTATION,
-				.chan_idx = unit_indices[i],
+				.chan_idx = axis,
 			};
 			struct sensor_q31_data data = {0};
 			uint32_t fit = 0;
 
-			rc = decoder->decode(buf, spec, &fit, 1, &data);
-			if (rc < 1) {
-				continue;
+			if (decoder->decode(buf, spec, &fit, 1, &decoded[axis]) != 1) {
+				complete = false;
+				break;
 			}
-
-			LOG_DBG("Encoder unit %u: q31=%d shift=%d", unit_indices[i],
-				(int)data.readings[0].value, data.shift);
-
-			if (i < ARRAY_SIZE(decoded)) {
-				decoded[i] = data;
-				decoded_ok[i] = true;
+			spec.chan_type = SENSOR_CHAN_ENCODER_COUNT;
+			fit = 0;
+			if (decoder->decode(buf, spec, &fit, 1, &data) != 1) {
+				complete = false;
+				break;
 			}
+			counts[axis] = data.readings[0].value;
 		}
 
-		if (decoded_ok[0] && decoded_ok[1]) {
+		if (complete) {
+			State update = State_init_zero;
+			if (motor_sample(&tracker, counts, rad_per_count, decoded[0].header.base_timestamp_ns,
+					 period_ms, CONFIG_KABOT_MOTOR_VELOCITY_WINDOW_MS,
+					 CONFIG_KABOT_STATE_EFFORT_FRAME_ID,
+					 &update) && publish_state_msg(&update, K_MSEC(20)) != 0) {
+				LOG_WRN_RATELIMIT("Failed to publish motor telemetry");
+			}
+
 			struct sensor_msg msg = {
 				.left_encoder = decoded[0],
 				.right_encoder = decoded[1],
@@ -92,7 +106,7 @@ void encoder_publisher_task(void)
 				"channels");
 		}
 
-		k_sleep(K_MSEC(100));
+		k_sleep(K_TIMEOUT_ABS_MS(deadline));
 	}
 }
 

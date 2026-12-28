@@ -1,4 +1,5 @@
 #include "distance_sample.h"
+#include "motor_sample.h"
 #include "zbus/channels/state_channel.h"
 #include "zbus/state/state_aggregator.h"
 #include <zephyr/ztest.h>
@@ -92,4 +93,70 @@ ZTEST(distance_state, test_independent_updates)
 	printk("\n");
 }
 
+ZTEST(motor_state, test_paired_counts)
+{
+	struct motor_tracker tracker = {0};
+	State update = State_init_zero;
+	State snapshot;
+	const float scale[] = {6.2831853f / 4172, 6.2831853f / 4172};
+	int32_t counts[] = {INT32_MAX, INT32_MIN};
+
+	zassert_true(motor_sample(&tracker, counts, scale, 0, 40, 40, "motors", &update));
+	zassert_true(update.has_motor_position && !update.has_motor_velocity);
+	zassert_equal(update.motor_position.state.x, 0);
+	counts[0] = INT32_MIN + 8343;
+	counts[1] = INT32_MAX - 2085;
+	zassert_true(motor_sample(&tracker, counts, scale, 50000000, 40, 40, "motors", &update));
+	zassert_true(update.has_motor_velocity && update.motor_velocity.has_state);
+	zassert_within(update.motor_position.state.x, 12.56637f, 0.001f);
+	zassert_within(update.motor_position.state.y, -3.14159f, 0.001f);
+	zassert_within(update.motor_velocity.state.x, 251.327f, 0.001f);
+	zassert_within(update.motor_velocity.state.y, -62.832f, 0.001f);
+	zassert_ok(publish_state_msg(&update, K_NO_WAIT));
+	zassert_false(motor_sample(&tracker, counts, scale, 50000000, 40, 40, "motors", &update));
+	counts[0] -= 4172;
+	zassert_true(motor_sample(&tracker, counts, scale, 250000000, 40, 40, "motors", &update));
+	zassert_false(update.has_motor_velocity);
+	zassert_ok(publish_state_msg(&update, K_NO_WAIT));
+	state_aggregator_get_snapshot(&snapshot);
+	zassert_within(snapshot.motor_position.state.x, 6.283185f, 0.001f);
+	zassert_equal(snapshot.motor_position.header.stamp, 250);
+	zassert_equal(snapshot.motor_velocity.header.stamp, 50);
+	zassert_true(motor_sample(&tracker, counts, scale, 290000000, 40, 40, "motors", &update));
+	zassert_true(update.has_motor_velocity);
+	zassert_equal(update.motor_velocity.state.x, 0);
+	zassert_equal(update.motor_velocity.state.y, 0);
+}
+
+ZTEST(motor_state, test_rolling_velocity)
+{
+	struct motor_tracker tracker = {0};
+	State update = State_init_zero;
+	const float scale[] = {1.0f, 1.0f};
+	int32_t counts[] = {0, 0};
+
+	for (int step = 0; step <= 50; step++) {
+		counts[0] = step / 4;
+		counts[1] = -counts[0];
+		zassert_true(motor_sample(&tracker, counts, scale, step * 10000000ULL,
+					 10, 40, "motors", &update));
+		zassert_equal(update.motor_position.state.x, counts[0]);
+		if (step >= 4) {
+			zassert_equal(update.motor_velocity.header.stamp, step * 10);
+			zassert_within(update.motor_velocity.state.x, 25.0f, 0.001f);
+			zassert_within(update.motor_velocity.state.y, -25.0f, 0.001f);
+		}
+	}
+	zassert_true(motor_sample(&tracker, counts, scale, 511000000, 10, 40, "motors", &update));
+	zassert_within(update.motor_velocity.state.x, 1000.0f / 41, 0.001f);
+	zassert_true(motor_sample(&tracker, counts, scale, 521000000, 10, 10, "motors", &update));
+	zassert_equal(update.motor_velocity.state.x, 0);
+	zassert_true(motor_sample(&tracker, counts, scale, 560000000, 10, 40, "motors", &update));
+	zassert_false(update.has_motor_velocity);
+	counts[0]++;
+	zassert_true(motor_sample(&tracker, counts, scale, 570000000, 10, 40, "motors", &update));
+	zassert_within(update.motor_velocity.state.x, 100.0f, 0.001f);
+}
+
+ZTEST_SUITE(motor_state, NULL, NULL, NULL, NULL, NULL);
 ZTEST_SUITE(distance_state, NULL, NULL, NULL, NULL, NULL);
