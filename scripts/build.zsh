@@ -3,6 +3,7 @@
 #
 # Usage:
 #   ./build.zsh                 # Build, flash, and monitor
+#   ./build.zsh --init          # Set up west, projects, and Python dependencies
 #   ./build.zsh --no-flash      # Build only, skip flashing
 #   ./build.zsh --no-monitor    # Build and flash, skip monitoring
 #   ./build.zsh --no-build      # Skip building the image and just flash the existing build
@@ -13,6 +14,7 @@
 #   ./build.zsh --nuke          # Erase flash, pristine build, and full-chain flash
 #
 # Options:
+#   --init        Set up west, projects, and Python dependencies, then exit
 #   --no-flash    Skip flashing the device after build
 #   --no-monitor  Skip launching serial monitor after flashing
 #   --no-build    Skip building the image and just flash the existing build
@@ -28,6 +30,7 @@ Build script for ESP32-S3 DevKit C
 
 Usage:
   ./build.zsh                 # Build, flash, and monitor
+  ./build.zsh --init          # Set up west, projects, and Python dependencies
   ./build.zsh --no-flash      # Build only, skip flashing
   ./build.zsh --no-monitor    # Build and flash, skip monitoring
   ./build.zsh --no-build      # Skip building the image and just flash the existing build
@@ -39,6 +42,7 @@ Usage:
   ./build.zsh --help          # Show this help message
 
 Options:
+  --init        Set up west, projects, and Python dependencies, then exit
   --no-flash    Skip flashing the device after build
   --no-monitor  Skip launching serial monitor after flashing
   --no-build    Skip building the image and just flash the existing build
@@ -55,8 +59,39 @@ fi
 CURRENT_DIR=$(pwd)
 cd "$(git rev-parse --show-toplevel)" || exit
 
-# shellcheck source=/dev/null
-source .venv/bin/activate
+activate_venv() {
+    local venv_dir="$PWD/.venv"
+    if [[ ! -f "$venv_dir/bin/activate" ]]; then
+        echo "Error: .venv activation script not found. Run ./scripts/build.zsh --init." >&2
+        if [[ -e "$venv_dir" ]]; then
+            echo "If .venv already exists, move it aside or remove it first." >&2
+        fi
+        return 1
+    fi
+    # shellcheck source=/dev/null
+    source "$venv_dir/bin/activate" || return 1
+    if [[ -z "$VIRTUAL_ENV" || "${VIRTUAL_ENV:A}" != "${venv_dir:A}" || ! -x "$venv_dir/bin/python" ]]; then
+        echo "Error: .venv is broken or was created at a different path." >&2
+        echo "Move it aside or remove it, then run ./scripts/build.zsh --init again." >&2
+        return 1
+    fi
+}
+
+for arg in "$@"; do
+    if [[ "$arg" == "--init" ]]; then
+        if [[ ! -e .venv ]]; then
+            python3 -m venv .venv || exit 1
+        fi
+        activate_venv || exit 1
+        python -m pip install west || exit 1
+        west update || exit 1
+        west packages pip --install || exit 1
+        west blobs fetch hal_espressif || exit 1
+        exit 0
+    fi
+done
+
+activate_venv || exit 1
 
 FLASH_PORT="${ESPTOOL_PORT:-/dev/ttyACM1}"
 

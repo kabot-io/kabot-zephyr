@@ -78,6 +78,18 @@ Current implementation in this phase:
   when simulated magnetometer mode is enabled.
 - `magnetometer_publisher` runs periodically and publishes `magnetic_field`
   when the real MMC56X3 publisher is enabled.
+- `encoder_publisher` targets one paired PCNT capture every 10 ms on ESP32-S3.
+  It retains the wrapped rotation channel and uses accumulated counts for
+  `motor_position` (continuous radians from the first capture) and `motor_velocity`
+  (rad/s). Unit 0 is left (`x`), unit 1 right (`y`). Each velocity update uses
+  the capture nearest `CONFIG_KABOT_MOTOR_VELOCITY_WINDOW_MS` (40 ms) ago and
+  divides by the actual elapsed time. During warm-up it uses the oldest available
+  capture. Set the window to the sampling period for single-interval estimates.
+  Both use the `motors` frame and sample time in ms. Incomplete pairs and repeated
+  timestamps are skipped. The first sample and gaps over three periods update
+  position only. Native simulation without encoders omits both fields.
+  Verify one forward output turn gives +2 pi radians per side (currently 4172
+  counts per revolution) before using the readings for feedback.
 - `sim_distance_publisher` publishes `distance_left`, `distance_center` and
   `distance_right` together. On ESP32-S3 each VL53L0X has its own worker.
   The first fetches run one at a time to assign addresses 0x30, 0x31 and 0x32.
@@ -136,7 +148,8 @@ Default publisher refresh rates (current config defaults):
 
 - IMU publisher (`linear_acceleration` + `angular_velocity`): 10 Hz (`100 ms`)
 - Magnetometer publisher (`magnetic_field`): 5 Hz (`200 ms`)
-- ESP32-S3 distance workers and aggregate UDP egress target 25 Hz (`40 ms`).
+- ESP32-S3 motor sampling and aggregate UDP egress target 100 Hz (`10 ms`).
+- ESP32-S3 distance workers target 25 Hz (`40 ms`).
   Count distinct sensor timestamps, not packets, to measure actual sampling rates.
 - Light publisher (`light_left` + `light_right`): 2 Hz (`500 ms`)
 - Current publisher (`current/bus_voltage/power` left/right/supply): 50 Hz (`20 ms`)

@@ -32,7 +32,7 @@ void sensor_subscriber_task(void)
 			const float left_value = ldexpf(left_q31, sensor.left_encoder.shift);
 			const float right_value = ldexpf(right_q31, sensor.right_encoder.shift);
 
-			LOG_INF("Sensor tuple: left=(ts=%llu,value=%f) right=(ts=%llu,value=%f)",
+			LOG_INF_RATELIMIT("Sensor tuple: left=(ts=%llu,value=%f) right=(ts=%llu,value=%f)",
 				(unsigned long long)sensor.left_encoder.header.base_timestamp_ns,
 				(double)left_value,
 				(unsigned long long)sensor.right_encoder.header.base_timestamp_ns,

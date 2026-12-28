@@ -199,6 +199,22 @@ config KABOT_STATE_MAG_PERIOD_MS
     help
       Refresh period for magnetic_field simulated state updates.
 
+config KABOT_STATE_MOTOR_PERIOD_MS
+    int "Motor encoder sampling period (ms)"
+    default 40
+    range 5 1000
+    help
+      Target interval between paired motor encoder captures.
+
+config KABOT_MOTOR_VELOCITY_WINDOW_MS
+    int "Motor velocity measurement window (ms)"
+    default 40
+    range 5 200
+    help
+      Estimate velocity from the capture nearest this age on each update.
+      Use the sampling period for a single-interval estimate. Longer windows
+      reduce count quantization noise but delay the response to speed changes.
+
 config KABOT_STATE_DISTANCE_PERIOD_MS
     int "Distance publish period (ms)"
     default 20

@@ -45,6 +45,22 @@ static void merge_state_if_newer(State *combined, const State *incoming)
 		combined->effort = incoming->effort;
 	}
 
+	if (incoming->has_motor_position &&
+	    should_replace_field(incoming->motor_position.has_header, incoming->motor_position.header.stamp,
+				 combined->has_motor_position, combined->motor_position.has_header,
+				 combined->motor_position.header.stamp)) {
+		combined->has_motor_position = true;
+		combined->motor_position = incoming->motor_position;
+	}
+
+	if (incoming->has_motor_velocity &&
+	    should_replace_field(incoming->motor_velocity.has_header, incoming->motor_velocity.header.stamp,
+				 combined->has_motor_velocity, combined->motor_velocity.has_header,
+				 combined->motor_velocity.header.stamp)) {
+		combined->has_motor_velocity = true;
+		combined->motor_velocity = incoming->motor_velocity;
+	}
+
 	if (incoming->has_linear_acceleration &&
 	    should_replace_field(incoming->linear_acceleration.has_header,
 				 incoming->linear_acceleration.header.stamp,
