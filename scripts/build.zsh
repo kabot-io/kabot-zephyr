@@ -8,6 +8,8 @@
 #   ./build.zsh --no-build      # Skip building the image and just flash the existing build
 #   ./build.zsh --sim           # Build for native_sim instead of ESP32
 #   ./build.zsh --pristine      # Pristine build before flashing
+#   ./build.zsh --ram-report --no-flash # Build and report RAM usage without flashing
+#   ./build.zsh --ram-plot --no-flash # Build and plot RAM usage without flashing
 #   ./build.zsh --nuke          # Erase flash, pristine build, and full-chain flash
 #
 # Options:
@@ -16,6 +18,8 @@
 #   --no-build    Skip building the image and just flash the existing build
 #   --sim         Build for native_sim instead of esp32s3
 #   --pristine    Run a pristine build
+#   --ram-report  Print application RAM usage after building
+#   --ram-plot    Generate application RAM usage plot after building
 #   --nuke        Erase flash, pristine build, and flash mcuboot + app
 
 if [[ "$*" == *"--help"* || "$*" == *"-h"* ]]; then
@@ -29,6 +33,8 @@ Usage:
   ./build.zsh --no-build      # Skip building the image and just flash the existing build
   ./build.zsh --sim           # Build for native_sim instead of ESP32
   ./build.zsh --pristine      # Pristine build before flashing
+  ./build.zsh --ram-report --no-flash # Build and report RAM usage without flashing
+  ./build.zsh --ram-plot --no-flash # Build and plot RAM usage without flashing
   ./build.zsh --nuke          # Erase flash, pristine build, and full-chain flash
   ./build.zsh --help          # Show this help message
 
@@ -38,6 +44,8 @@ Options:
   --no-build    Skip building the image and just flash the existing build
   --sim         Build for native_sim instead of esp32s3
   --pristine    Run a pristine build
+  --ram-report  Print application RAM usage after building
+  --ram-plot    Generate application RAM usage plot after building
   --nuke        Erase flash, pristine build, and flash mcuboot + app
   --help, -h    Show this help message
 EOF
@@ -51,6 +59,21 @@ cd "$(git rev-parse --show-toplevel)" || exit
 source .venv/bin/activate
 
 FLASH_PORT="${ESPTOOL_PORT:-/dev/ttyACM1}"
+
+RAM_TARGETS=()
+if [[ "$*" == *"--ram-report"* ]]; then
+    RAM_TARGETS+=(ram_report)
+fi
+if [[ "$*" == *"--ram-plot"* ]]; then
+    RAM_TARGETS+=(ram_plot)
+fi
+
+run_ram_targets() {
+    local target
+    for target in "${RAM_TARGETS[@]}"; do
+        west build "$@" -t "$target" || return 1
+    done
+}
 
 PRISTINE_ARGS=()
 if [[ "$*" == *"--pristine"* ]]; then
@@ -66,12 +89,15 @@ if [[ "$*" == *"--sim"* ]]; then
         echo "Error: --nuke is only supported for ESP32-S3 builds (not --sim)."
         exit 1
     fi
-    west build "${PRISTINE_ARGS[@]}" app --build-dir build/native_sim -b native_sim -- -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    west build "${PRISTINE_ARGS[@]}" app --build-dir build/native_sim -b native_sim -- -DCMAKE_EXPORT_COMPILE_COMMANDS=ON || exit 1
+    run_ram_targets --build-dir build/native_sim || exit 1
 else
     if [[ "$*" == *"--nuke"* ]]; then
         west build --sysbuild "${PRISTINE_ARGS[@]}" app --build-dir build/esp32s3_devkitc -b esp32s3_devkitc/esp32s3/procpu -- -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
         # shellcheck disable=SC2181
         [[ $? -eq 0 ]] || exit 1
+
+        run_ram_targets --build-dir build/esp32s3_devkitc --domain app || exit 1
 
         MCUBOOT_BIN="build/esp32s3_devkitc/mcuboot/zephyr/zephyr.bin"
         APP_SIGNED_BIN="build/esp32s3_devkitc/app/zephyr/zephyr.signed.bin"
@@ -112,6 +138,7 @@ else
             # shellcheck disable=SC2181
             [[ $? -eq 0 ]] || exit 1
         fi
+        run_ram_targets --build-dir build/esp32s3_devkitc --domain app || exit 1
         if [[ "$*" != *"--no-flash"* ]]; then
             west flash --build-dir build/esp32s3_devkitc || exit 1
             if [[ "$*" != *"--no-monitor"* ]]; then

@@ -1,6 +1,7 @@
 #include "zbus/channels/control_channel.h"
 #include "zbus/state_publish_utils.h"
 #include "zbus/channels/state_channel.h"
+#include "system/telemetry_thread.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -51,5 +52,5 @@ void effort_state_publisher_task(void)
 	}
 }
 
-K_THREAD_DEFINE(effort_state_publisher_task_id, CONFIG_MAIN_STACK_SIZE, effort_state_publisher_task,
-		NULL, NULL, NULL, 4, 0, 0);
+KABOT_TELEMETRY_THREAD_DEFINE(effort_state_publisher_task_id, CONFIG_MAIN_STACK_SIZE,
+			     effort_state_publisher_task, NULL, NULL, NULL, 4, 0, 0);

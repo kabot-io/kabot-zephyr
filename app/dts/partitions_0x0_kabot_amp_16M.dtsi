@@ -1,0 +1,61 @@
+&flash0 {
+	partitions {
+		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		boot_partition: partition@0 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x0 DT_SIZE_K(120)>;
+			label = "mcuboot";
+		};
+
+		sys_partition: partition@1e000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x1e000 DT_SIZE_K(8)>;
+			label = "sys";
+		};
+
+		slot0_partition: partition@20000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x20000 DT_SIZE_K(6080)>;
+			label = "image-0";
+		};
+
+		slot1_partition: partition@610000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x610000 DT_SIZE_K(6080)>;
+			label = "image-1";
+		};
+
+		slot0_appcpu_partition: partition@c00000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xc00000 DT_SIZE_K(1984)>;
+			label = "image-0-appcpu";
+		};
+
+		slot1_appcpu_partition: partition@df0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xdf0000 DT_SIZE_K(1984)>;
+			label = "image-1-appcpu";
+		};
+
+		slot0_lpcore_partition: partition@fe0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfe0000 DT_SIZE_K(32)>;
+			label = "image-0-lpcore";
+		};
+
+		slot1_lpcore_partition: partition@fe8000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfe8000 DT_SIZE_K(32)>;
+			label = "image-1-lpcore";
+		};
+
+		coredump_partition: partition@ff0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xff0000 DT_SIZE_K(64)>;
+			label = "coredump";
+		};
+	};
+};

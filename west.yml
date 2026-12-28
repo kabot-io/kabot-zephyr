@@ -38,7 +38,7 @@ manifest:
           - cmsis_6
           - dhara
           - edtt
-          - fatfs
+          # - fatfs
           - hal_adi
           - hal_afbr
           - hal_ambiq

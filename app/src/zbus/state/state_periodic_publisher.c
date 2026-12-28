@@ -1,6 +1,7 @@
 #include "zbus/state/state_aggregator.h"
 #include "zbus/channels/state_egress_channel.h"
 #include "zbus/state_publish_utils.h"
+#include "system/telemetry_thread.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -43,5 +44,5 @@ void state_periodic_publisher_task(void)
 	}
 }
 
-K_THREAD_DEFINE(state_periodic_publisher_task_id, CONFIG_MAIN_STACK_SIZE,
-		state_periodic_publisher_task, NULL, NULL, NULL, 4, 0, 0);
+KABOT_TELEMETRY_THREAD_DEFINE(state_periodic_publisher_task_id, CONFIG_MAIN_STACK_SIZE,
+			     state_periodic_publisher_task, NULL, NULL, NULL, 4, 0, 0);
